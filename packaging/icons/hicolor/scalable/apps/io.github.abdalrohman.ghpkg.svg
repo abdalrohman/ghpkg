@@ -1,0 +1,30 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ghpkg Arch Prism Forge icon">
+  <defs>
+    <linearGradient id="apf-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#152238"/>
+      <stop offset="100%" stop-color="#0B1120"/>
+    </linearGradient>
+    <linearGradient id="apf-top" x1="32" y1="9" x2="32" y2="33" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#1793D1"/>
+    </linearGradient>
+    <linearGradient id="apf-left" x1="10" y1="22" x2="32" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#137BB1"/>
+      <stop offset="100%" stop-color="#0C4A6E"/>
+    </linearGradient>
+    <linearGradient id="apf-right" x1="32" y1="24" x2="54" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#apf-bg)" stroke="#1E3A5F" stroke-width="1.5"/>
+  <path d="M32 9L52 21L32 33L12 21L32 9Z" fill="url(#apf-top)"/>
+  <path d="M12 21L32 33V55L12 43V21Z" fill="url(#apf-left)"/>
+  <path d="M52 21L32 33V55L52 43V21Z" fill="url(#apf-right)" stroke="#1793D1" stroke-opacity="0.35" stroke-width="1"/>
+  <path d="M32 16L43 23.5L38 26.5L32 22.2L26 26.5L21 23.5L32 16Z" fill="#0B1120"/>
+  <line x1="32" y1="49" x2="32" y2="33" stroke="#38BDF8" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M32 41C37.5 41 42 37.5 42 33" stroke="#10B981" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="32" cy="49" r="3" fill="#0B1120" stroke="#38BDF8" stroke-width="2.2"/>
+  <circle cx="42" cy="32" r="2.8" fill="#10B981"/>
+  <circle cx="32" cy="29" r="2.8" fill="#F8FAFC"/>
+</svg>

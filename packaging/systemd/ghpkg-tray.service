@@ -1,0 +1,13 @@
+[Unit]
+Description=ghpkg System Tray Daemon
+Documentation=https://github.com/abdalrohman/ghpkg
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/ghpkg tray
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.abdalrohman.ghpkg</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-MITNC-1.0=https://github.com/the-shop/mitnc/tree/v1.0</project_license>
+  <name>ghpkg</name>
+  <summary>Install, track, and update GitHub apps natively on Arch Linux</summary>
+  <developer id="io.github.abdalrohman">
+    <name>M.Abdulrahman Alnaseer</name>
+  </developer>
+  <description>
+    <p>
+      ghpkg is a native Arch Linux desktop workbench and command-line tool for
+      installing, tracking, and updating software directly from GitHub
+      repositories using generated Arch PKGBUILDs.
+    </p>
+    <p>
+      It pairs a lightweight GPUI workbench featuring a unified Omni-Bar and
+      collapsible Build Console with pure-shell PKGBUILD generation, SHA-256
+      custom-edit protection, phased unprivileged makepkg execution, a narrow
+      Polkit helper, and an independent StatusNotifierItem system tray daemon.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.abdalrohman.ghpkg.desktop</launchable>
+  <icon type="stock">io.github.abdalrohman.ghpkg</icon>
+  <categories>
+    <category>System</category>
+  </categories>
+  <provides>
+    <binary>ghpkg</binary>
+    <binary>ghpkg-gui</binary>
+  </provides>
+  <url type="homepage">https://github.com/abdalrohman/ghpkg</url>
+  <url type="bugtracker">https://github.com/abdalrohman/ghpkg/issues</url>
+  <url type="vcs-browser">https://github.com/abdalrohman/ghpkg</url>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-12-31">
+      <description>
+        <p>Initial release of ghpkg for Arch Linux x86_64.</p>
+      </description>
+    </release>
+  </releases>
+</component>

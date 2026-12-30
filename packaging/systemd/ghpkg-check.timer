@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic ghpkg GitHub update check
+
+[Timer]
+OnStartupSec=5m
+OnUnitActiveSec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

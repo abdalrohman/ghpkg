@@ -1,0 +1,6 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ghpkg symbolic icon">
+  <path d="M12 2.8L20 7.4V16.6L12 21.2L4 16.6V7.4L12 2.8Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+  <path d="M4.3 7.6L12 12L19.7 7.6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="M12 12V20.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M9.3 8.4L12 6.6L14.7 8.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

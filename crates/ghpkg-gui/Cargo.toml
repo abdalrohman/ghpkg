@@ -1,0 +1,25 @@
+[package]
+name = "ghpkg-gui"
+description = "Native GPUI workbench binary for ghpkg"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ghpkg-gui"
+path = "src/main.rs"
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+ghpkg-core.workspace = true
+ghpkg-desktop.workspace = true
+gpui-kit.workspace = true
+tokio.workspace = true

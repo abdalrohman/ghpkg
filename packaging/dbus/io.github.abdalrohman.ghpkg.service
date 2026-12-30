@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=io.github.abdalrohman.ghpkg
+Exec=/usr/bin/ghpkg tray

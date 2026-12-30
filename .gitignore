@@ -1,0 +1,9 @@
+# Rust build & test artifacts
+/target/
+junit.xml
+*.profraw
+*.profdata
+
+# Editor / OS scratch
+.DS_Store
+*.swp

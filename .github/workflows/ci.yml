@@ -1,0 +1,67 @@
+name: ci
+"on":
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+permissions: { contents: read }
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux GUI and packaging validation packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            appstream \
+            desktop-file-utils \
+            libasound2-dev \
+            libfontconfig1-dev \
+            libssl-dev \
+            libwayland-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+        with: { toolchain: "1.101.0", components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-shear
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo shear
+      - run: python3 scripts/file-size.py
+      - run: desktop-file-validate packaging/desktop/io.github.abdalrohman.ghpkg.desktop
+      - run: appstreamcli validate --no-net packaging/metainfo/io.github.abdalrohman.ghpkg.metainfo.xml
+      - run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev \
+            libfontconfig1-dev \
+            libssl-dev \
+            libwayland-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+        with: { toolchain: "1.101.0" }
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@nextest
+      - run: cargo nextest run --workspace --all-features --locked --profile ci --cargo-profile ci
+      - run: cargo test --doc --workspace --all-features --locked
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2

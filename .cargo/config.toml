@@ -1,0 +1,6 @@
+[registry]
+global-min-publish-age = "7 days"
+
+[alias]
+lint = "clippy --workspace --all-targets --all-features -- -D warnings"
+check-all = "check --workspace --all-targets --all-features"

@@ -1,0 +1,15 @@
+repos:
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --all -- --check
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: file-size
+        name: file size
+        entry: python3 scripts/file-size.py
+        language: system
+        types: [rust]
+        pass_filenames: false

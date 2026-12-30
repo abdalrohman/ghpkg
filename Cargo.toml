@@ -1,0 +1,82 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101.0"
+license-file = "LICENSE"
+repository = "https://github.com/abdalrohman/ghpkg"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1.0"
+clap = { version = "4.6", features = ["derive"] }
+clap_complete = "4.6"
+clap_mangen = "0.3"
+gpui-kit = { version = "1.1", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+ksni = { version = "0.3", default-features = false, features = ["tokio"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.11"
+similar = { version = "3.3", default-features = false, features = ["text"] }
+thiserror = "2.0"
+tokio = { version = "1.55", default-features = false, features = ["rt-multi-thread", "process", "io-util", "time", "sync", "macros", "fs"] }
+toml = "1.2"
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+ghpkg-core = { path = "crates/ghpkg-core" }
+ghpkg-desktop = { path = "crates/ghpkg-desktop" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+todo = "warn"
+dbg_macro = "warn"
+wildcard_imports = "warn"
+module_name_repetitions = { level = "allow", priority = 1 }
+must_use_candidate = { level = "allow", priority = 1 }
+missing_errors_doc = { level = "allow", priority = 1 }
+missing_panics_doc = { level = "allow", priority = 1 }
+# Linux x86_64 target has zero duplicate crates (`cargo tree -d --target x86_64-unknown-linux-gnu`);
+# clippy flags Windows-only transitive duplicates (`windows-sys`/`windows-link`) from tokio/reqwest.
+multiple_crate_versions = { level = "allow", priority = 1 }
+
+[profile.dev]
+debug = 1
+incremental = true
+
+[profile.test]
+debug = 1
+incremental = true
+
+[profile.ci]
+inherits = "dev"
+debug = 0
+incremental = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 16
+strip = "symbols"
+trim-paths = "object"
+
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[profile.perf]
+inherits = "release"
+debug = 1
+strip = false

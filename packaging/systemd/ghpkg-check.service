@@ -1,0 +1,7 @@
+[Unit]
+Description=Check tracked GitHub packages for updates via ghpkg
+Documentation=https://github.com/abdalrohman/ghpkg
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ghpkg check --notify

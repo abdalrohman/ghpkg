@@ -1,0 +1,18 @@
+[package]
+name = "ghpkg-desktop"
+description = "StatusNotifierItem tray, D-Bus notifications, and single-instance IPC for ghpkg"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ksni.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+zbus.workspace = true

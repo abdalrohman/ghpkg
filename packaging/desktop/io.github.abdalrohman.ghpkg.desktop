@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=ghpkg
+GenericName=GitHub Packages
+Comment=Install, track, and update GitHub apps natively on Arch Linux
+Exec=ghpkg open
+Icon=io.github.abdalrohman.ghpkg
+Terminal=false
+Categories=System;PackageManager;
+Keywords=github;arch;pacman;pkgbuild;packages;updates;
+StartupNotify=true
+StartupWMClass=io.github.abdalrohman.ghpkg
+DBusActivatable=true
+Actions=CheckUpdates;StartTray;
+
+[Desktop Action CheckUpdates]
+Name=Check for Updates
+Exec=ghpkg check --notify
+
+[Desktop Action StartTray]
+Name=Start in Tray
+Exec=ghpkg tray

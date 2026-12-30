@@ -1,0 +1,6 @@
+too-many-lines-threshold = 80
+too-many-arguments-threshold = 7
+# Required so `cargo clippy --all-targets -- -D warnings` enforces unwrap/expect bans
+# in production code without breaking unit/integration tests.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
