@@ -262,11 +262,16 @@ impl GhpkgWorkbench {
             .packages
             .iter()
             .find(|p| p.id == repo_id)
-            .and_then(|p| p.installed_pkgname.clone());
+            .and_then(|p| {
+                p.installed_pkgname
+                    .clone()
+                    .or_else(|| p.installed_version.as_ref().map(|_| p.pkgname.clone()))
+            });
+        let also_uninstall = installed_pkgname.is_some();
         self.modal = ActiveModal::ConfirmRemove {
             repo_id,
             installed_pkgname,
-            also_uninstall: false,
+            also_uninstall,
         };
         cx.notify();
     }

@@ -261,6 +261,7 @@ impl GhpkgWorkbench {
         cx.notify();
 
         let paths = self.paths.clone();
+        let service = self.service.clone();
         let pkgs: Vec<TrackedPackage> = repo_ids
             .iter()
             .filter_map(|id| self.packages.iter().find(|p| &p.id == id).cloned())
@@ -268,7 +269,7 @@ impl GhpkgWorkbench {
         let (ev_tx, mut ev_rx) = mpsc::channel::<UiBuildMsg>(128);
 
         self.rt.spawn(run_build_queue_task(
-            paths, pkgs, first_id, first_plan, cancel_rx, ev_tx,
+            paths, service, pkgs, first_id, first_plan, cancel_rx, ev_tx,
         ));
 
         cx.spawn(async move |this, cx| {
@@ -395,38 +396,48 @@ impl GhpkgWorkbench {
             .packages
             .iter()
             .find(|p| p.id == repo_id)
-            .and_then(|p| p.installed_pkgname.clone());
+            .and_then(|p| {
+                p.installed_pkgname
+                    .clone()
+                    .or_else(|| p.installed_version.as_ref().map(|_| p.pkgname.clone()))
+            });
+        let uninstall_target = if also_uninstall {
+            installed_pkgname
+        } else {
+            None
+        };
+        if uninstall_target.is_some() && self.console.is_busy() {
+            return;
+        }
+        if let Some(pkgname) = &uninstall_target {
+            self.console.is_open = true;
+            self.console.push_log(format!(
+                "=== Uninstalling {pkgname} ({repo_id}) via pacman -Rs ==="
+            ));
+            cx.notify();
+        }
         let service = self.service.clone();
         let paths = self.paths.clone();
-        let (tx, mut rx) = mpsc::channel(1);
-        self.rt.spawn(async move {
-            if also_uninstall
-                && let Some(pkgname) = installed_pkgname
-                && let Err(err) = BuildRunner::new(paths).uninstall_package(&pkgname).await
-            {
-                let _ = tx.send(Err(err)).await;
-                return;
-            }
-            let _ = tx.send(service.remove_tracking(&repo_id).map(|_| ())).await;
-        });
+        let (ev_tx, mut ev_rx) = mpsc::channel::<UiBuildMsg>(64);
+        self.rt.spawn(run_remove_task(
+            paths,
+            service,
+            repo_id,
+            uninstall_target,
+            ev_tx,
+        ));
 
         cx.spawn(async move |this, cx| {
-            if let Some(res) = rx.recv().await {
-                let _ = this.update(cx, |wb, cx| {
-                    match res {
-                        Ok(()) => {
-                            wb.refresh_registry();
-                            wb.ensure_valid_selection();
-                            let count = u32::try_from(wb.update_count()).unwrap_or(u32::MAX);
-                            notify_tray_state(&wb.rt, count);
-                        }
-                        Err(err) => {
-                            wb.console.is_open = true;
-                            wb.console.push_log(format!("ERROR: remove failed: {err}"));
-                        }
-                    }
-                    cx.notify();
-                });
+            while let Some(msg) = ev_rx.recv().await {
+                let keep = this
+                    .update(cx, |wb, cx| {
+                        apply_remove_msg(wb, msg);
+                        cx.notify();
+                    })
+                    .is_ok();
+                if !keep {
+                    break;
+                }
             }
         })
         .detach();
@@ -463,6 +474,7 @@ impl GhpkgWorkbench {
 
 async fn run_build_queue_task(
     paths: AppPaths,
+    service: std::sync::Arc<ghpkg_core::GhpkgService>,
     pkgs: Vec<TrackedPackage>,
     first_id: RepoId,
     first_plan: Option<BuildPlan>,
@@ -506,6 +518,13 @@ async fn run_build_queue_task(
         Ok(()) => {
             let _ = ev_tx
                 .send(UiBuildMsg::Event(BuildEvent::PhaseChanged(
+                    BuildPhase::SyncingState,
+                )))
+                .await;
+            let ids: Vec<RepoId> = pkgs.iter().map(|p| p.id.clone()).collect();
+            let _ = service.sync_installed_packages(&ids).await;
+            let _ = ev_tx
+                .send(UiBuildMsg::Event(BuildEvent::PhaseChanged(
                     BuildPhase::Succeeded,
                 )))
                 .await;
@@ -514,6 +533,59 @@ async fn run_build_queue_task(
         }
         Err(err) => {
             send_done(&ev_tx, first_id, false, format!("Install failed: {err}")).await;
+        }
+    }
+}
+
+async fn run_remove_task(
+    paths: AppPaths,
+    service: std::sync::Arc<ghpkg_core::GhpkgService>,
+    repo_id: RepoId,
+    uninstall_target: Option<String>,
+    ev_tx: mpsc::Sender<UiBuildMsg>,
+) {
+    if let Some(pkgname) = &uninstall_target {
+        let (btx, brx) = mpsc::channel::<BuildEvent>(64);
+        let fwd = spawn_forwarder(ev_tx.clone(), brx);
+        let res = BuildRunner::new(paths)
+            .uninstall_package_with_events(pkgname, &btx)
+            .await;
+        drop(btx);
+        let _ = fwd.await;
+        if let Err(err) = res {
+            send_done(&ev_tx, repo_id, false, format!("remove failed: {err}")).await;
+            return;
+        }
+    }
+    match service.remove_tracking(&repo_id) {
+        Ok(_) => {
+            let summary = uninstall_target.map_or_else(
+                || format!("Removed tracking for {repo_id}"),
+                |pkg| format!("Uninstalled {pkg} and removed {repo_id}"),
+            );
+            send_done(&ev_tx, repo_id, true, summary).await;
+        }
+        Err(err) => send_done(&ev_tx, repo_id, false, format!("remove failed: {err}")).await,
+    }
+}
+
+fn apply_remove_msg(wb: &mut crate::workbench::GhpkgWorkbench, msg: UiBuildMsg) {
+    match msg {
+        UiBuildMsg::Event(ev) => wb.console.apply_event(ev),
+        UiBuildMsg::Done {
+            ok: true, summary, ..
+        } => {
+            wb.console.push_log(format!("=== {summary} ==="));
+            wb.refresh_registry();
+            wb.ensure_valid_selection();
+            let count = u32::try_from(wb.update_count()).unwrap_or(u32::MAX);
+            notify_tray_state(&wb.rt, count);
+        }
+        UiBuildMsg::Done {
+            ok: false, summary, ..
+        } => {
+            wb.console.is_open = true;
+            wb.console.push_log(format!("ERROR: {summary}"));
         }
     }
 }

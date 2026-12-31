@@ -355,7 +355,9 @@ async fn run_remove_dispatch(
     if uninstall {
         let repo_id: ghpkg_core::RepoId = id.parse().context("invalid repo id")?;
         if let Some(pkg) = service.store().load()?.find(&repo_id).cloned()
-            && let Some(inst) = pkg.installed_pkgname
+            && let Some(inst) = pkg
+                .installed_pkgname
+                .or_else(|| pkg.installed_version.as_ref().map(|_| pkg.pkgname.clone()))
         {
             let runner = ghpkg_core::BuildRunner::new(service.paths().clone());
             runner.uninstall_package(&inst).await?;

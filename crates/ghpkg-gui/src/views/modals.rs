@@ -4,7 +4,7 @@ use ghpkg_core::ThemeMode;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
+use gpui_kit::component::{Disableable as _, Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Context, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -215,6 +215,15 @@ fn render_confirm_remove(
 ) -> gpui_kit::Div {
     let p = wb.palette;
     let id = repo_id.clone();
+    let busy = wb.console.is_busy();
+    let will_uninstall = also_uninstall && installed_pkgname.is_some();
+    let description = match (installed_pkgname, will_uninstall) {
+        (Some(pkg), true) => format!(
+            "Uninstalls {pkg} via pacman -Rs and removes this repository from your ghpkg registry."
+        ),
+        _ => "Removes this repository from your ghpkg registry without uninstalling the Arch package."
+            .to_owned(),
+    };
 
     div()
         .flex()
@@ -230,7 +239,7 @@ fn render_confirm_remove(
             div()
                 .text_sm()
                 .text_color(p.text_secondary)
-                .child("Removes this repository from your ghpkg registry."),
+                .child(description),
         )
         .when_some(installed_pkgname.map(str::to_owned), |el, pkgname| {
             el.child(
@@ -270,8 +279,13 @@ fn render_confirm_remove(
                 .child(
                     Button::new("modal-rm-confirm")
                         .danger()
+                        .disabled(busy)
                         .icon(Icon::new(IconName::Delete))
-                        .label("Remove")
+                        .label(if will_uninstall {
+                            "Uninstall & Remove"
+                        } else {
+                            "Remove Tracking"
+                        })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.modal = ActiveModal::None;
                             this.execute_remove(id.clone(), also_uninstall, cx);

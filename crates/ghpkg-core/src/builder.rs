@@ -372,11 +372,22 @@ impl BuildRunner {
         .await
     }
 
-    /// Uninstalls an Arch package via privileged `pacman -Rs`.
+    /// Uninstalls an Arch package via privileged `pacman -Rs` without streaming events.
     pub async fn uninstall_package(&self, pkgname: &str) -> Result<(), CoreError> {
-        let (tx, _rx) = mpsc::channel(16);
+        let (tx, rx) = mpsc::channel(1);
+        drop(rx);
+        self.uninstall_package_with_events(pkgname, &tx).await
+    }
+
+    /// Uninstalls an Arch package via privileged `pacman -Rs`, streaming progress events.
+    pub async fn uninstall_package_with_events(
+        &self,
+        pkgname: &str,
+        event_tx: &mpsc::Sender<BuildEvent>,
+    ) -> Result<(), CoreError> {
+        wait_for_db_unlock(event_tx).await;
         let mut no_log = None;
-        self.run_privileged(PrivilegedOp::RemovePackage(pkgname), &tx, &mut no_log)
+        self.run_privileged(PrivilegedOp::RemovePackage(pkgname), event_tx, &mut no_log)
             .await
     }
 
@@ -596,5 +607,19 @@ fn write_log_line(log_file: &mut Option<File>, line: &str) {
 fn push_unique(target: &mut Vec<String>, item: &str) {
     if !target.iter().any(|existing| existing == item) {
         target.push(item.to_owned());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn emit_with_dropped_receiver_never_blocks() {
+        let (tx, rx) = mpsc::channel(1);
+        drop(rx);
+        for i in 0..50 {
+            emit(&tx, BuildEvent::LogLine(format!("line {i}"))).await;
+        }
     }
 }

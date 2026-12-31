@@ -502,6 +502,35 @@ impl GhpkgService {
         Ok(removed)
     }
 
+    /// Queries live `pacman -Q` state for `ids` and persists installed fields into the registry.
+    pub async fn sync_installed_packages(&self, ids: &[RepoId]) -> Result<(), CoreError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let entries: Vec<TrackedPackage> = self
+            .store
+            .load()?
+            .packages
+            .into_iter()
+            .filter(|p| ids.iter().any(|id| id == &p.id))
+            .collect();
+        let mut updates = BTreeMap::new();
+        for mut entry in entries {
+            sync_entry_installed_state(&mut entry).await;
+            updates.insert(entry.id.as_str().to_ascii_lowercase(), entry);
+        }
+        self.store.mutate(|reg| {
+            for pkg in &mut reg.packages {
+                if let Some(fresh) = updates.remove(&pkg.id.as_str().to_ascii_lowercase()) {
+                    pkg.installed_pkgname = fresh.installed_pkgname;
+                    pkg.installed_version = fresh.installed_version;
+                    pkg.installed_commit = fresh.installed_commit;
+                    pkg.update_available = fresh.update_available;
+                }
+            }
+        })
+    }
+
     /// Runs a bounded concurrent update check honoring cached `ETag`s.
     pub async fn check_updates(
         &self,
@@ -658,27 +687,48 @@ impl GhpkgService {
     }
 }
 
-async fn check_single_entry(
-    client: GitHubClient,
-    mut entry: TrackedPackage,
-    now: String,
-) -> (TrackedPackage, Option<UpdateCheckError>) {
+/// Candidate local Arch package names queried via `pacman -Q` for `entry`.
+pub fn installed_lookup_names(entry: &TrackedPackage) -> Vec<String> {
     let base_name = sanitize_base_name(&entry.repo);
-    let lookup = vec![
+    vec![
         entry.pkgname.clone(),
         entry.installed_pkgname.clone().unwrap_or_default(),
         base_name.clone(),
         format!("{base_name}-git"),
         format!("{base_name}-bin"),
-    ];
+    ]
+}
+
+async fn sync_entry_installed_state(entry: &mut TrackedPackage) {
+    let lookup = installed_lookup_names(entry);
     if let Some((name, ver)) = pacman::query_installed_version(&lookup).await {
         entry.installed_pkgname = Some(name);
-        entry.installed_commit = extract_git_sha_from_pkgver(&ver).or(entry.installed_commit);
+        entry.installed_commit =
+            extract_git_sha_from_pkgver(&ver).or_else(|| entry.installed_commit.take());
         entry.installed_version = Some(ver);
     } else {
         entry.installed_pkgname = None;
         entry.installed_version = None;
     }
+    entry.update_available = compute_update_flag(
+        entry.mode,
+        entry.installed_version.as_deref(),
+        entry.installed_commit.as_deref(),
+        entry
+            .latest_tag
+            .as_deref()
+            .or(entry.latest_version.as_deref()),
+        entry.latest_commit.as_deref(),
+    )
+    .await;
+}
+
+async fn check_single_entry(
+    client: GitHubClient,
+    mut entry: TrackedPackage,
+    now: String,
+) -> (TrackedPackage, Option<UpdateCheckError>) {
+    sync_entry_installed_state(&mut entry).await;
 
     let check_err = match entry.mode {
         TrackingMode::GitCommit => {
