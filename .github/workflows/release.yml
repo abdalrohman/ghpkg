@@ -50,7 +50,7 @@ jobs:
           mkdir -p dist
           useradd -m builder
           mkdir -p /opt/cargo
-          chown -R builder:builder /opt/cargo
+          chown -R builder:builder /opt/cargo /opt/rustup
           cp -r packaging/arch /home/builder/arch
           sed -i "s/^pkgver=.*/pkgver=${VER}/" /home/builder/arch/PKGBUILD
           tar -czf "/home/builder/arch/ghpkg-${VER}.tar.gz" --exclude=target --exclude=.git --exclude=dist --transform "s,^,ghpkg-${VER}/," .
