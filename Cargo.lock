@@ -2020,7 +2020,7 @@ dependencies = [
 
 [[package]]
 name = "ghpkg-cli"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2035,7 +2035,7 @@ dependencies = [
 
 [[package]]
 name = "ghpkg-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "reqwest 0.13.5",
  "serde",
@@ -2049,7 +2049,7 @@ dependencies = [
 
 [[package]]
 name = "ghpkg-desktop"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "ksni",
  "thiserror 2.0.24",
@@ -2059,7 +2059,7 @@ dependencies = [
 
 [[package]]
 name = "ghpkg-gui"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
