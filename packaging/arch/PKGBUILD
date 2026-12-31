@@ -23,6 +23,7 @@ optdepends=(
   'github-cli: automatic GitHub API authentication for higher rate limits'
   'xdg-utils: open upstream GitHub pages and package directories'
 )
+options=('!lto')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 

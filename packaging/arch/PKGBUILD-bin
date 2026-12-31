@@ -24,6 +24,7 @@ optdepends=(
 )
 provides=('ghpkg')
 conflicts=('ghpkg')
+options=('!strip' '!debug')
 source=("ghpkg-${pkgver}-x86_64.tar.gz::$url/releases/download/v${pkgver}/ghpkg-${pkgver}-x86_64.tar.gz")
 sha256sums=('SKIP')
 
