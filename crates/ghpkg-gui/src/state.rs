@@ -169,6 +169,20 @@ impl SidebarFilter {
     }
 }
 
+/// Top-level destinations rendered in the left icon navigation rail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RailSection {
+    /// Tracked packages master-detail workspace.
+    #[default]
+    Packages,
+    /// Focus Omni-Bar to inspect and add a GitHub repository URL.
+    Discover,
+    /// Reveal the Build Console drawer focused on queued jobs.
+    Queue,
+    /// Reveal the Build Console drawer for logs and history.
+    Logs,
+}
+
 /// Active tab inside the right Inspector pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InspectorTab {
@@ -543,5 +557,12 @@ mod tests {
         console.finish_job(repo, true, "done".to_owned());
         assert!(!console.is_busy());
         assert!(console.can_close_window_immediately());
+    }
+
+    #[test]
+    fn rail_section_defaults_to_packages_and_tracks_variants() {
+        assert_eq!(RailSection::default(), RailSection::Packages);
+        assert_ne!(RailSection::Discover, RailSection::Packages);
+        assert_ne!(RailSection::Queue, RailSection::Logs);
     }
 }

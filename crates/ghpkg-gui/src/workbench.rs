@@ -8,34 +8,20 @@ use std::sync::Arc;
 use ghpkg_core::pkgbuild::{detect_pkgbuild_state, unified_diff};
 use ghpkg_core::{
     AppConfig, AppPaths, GhpkgService, GitHubClient, PackageOverrides, PkgbuildSyncState,
-    RateLimitStatus, ReleaseInfo, RepoId, TrackedPackage,
+    RateLimitStatus, ReleaseInfo, RepoId, ThemeMode, TrackedPackage,
 };
 use ghpkg_desktop::{ActivationIntent, SystemColorScheme};
+use gpui_kit::component::ResizableState;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, Styled as _, Subscription, Window, div,
-};
+use gpui_kit::{AppContext as _, Context, Entity, FocusHandle, Focusable, Subscription, Window};
 use tokio::sync::{mpsc, watch};
 
-use crate::actions::{
-    BuildSelected, CheckUpdates, DismissOverlay, EditPkgbuild, FocusOmniBar, OpenSettings,
-    QuitWindow, SelectNextPackage, SelectPrevPackage, TabOverview, TabPkgbuild, TabReleaseNotes,
-    ToggleConsole, UpdateAll, WORKBENCH_CONTEXT,
-};
 use crate::runtime::{GuiBusGuard, GuiRuntime};
 use crate::state::{
-    ActiveModal, BuildConsoleState, InspectorTab, OmniBarMode, PackagePkgbuildView, SettingsDraft,
-    SidebarFilter,
+    ActiveModal, BuildConsoleState, InspectorTab, OmniBarMode, PackagePkgbuildView, RailSection,
+    SettingsDraft, SidebarFilter,
 };
 use crate::theme::WorkbenchPalette;
-use crate::views::console::render_console;
-use crate::views::format::launch_editor_on_pkgbuild;
-use crate::views::inspector::render_inspector;
-use crate::views::modals::render_active_modal;
-use crate::views::sidebar::render_sidebar;
-use crate::views::titlebar::{render_omni_popover, render_titlebar};
 
 /// Startup dependencies bundled for [`GhpkgWorkbench::new`].
 pub struct StartupContext {
@@ -69,10 +55,13 @@ pub struct GhpkgWorkbench {
     pub(crate) custom_repos: BTreeSet<RepoId>,
     pub(crate) selected_repo: Option<RepoId>,
     pub(crate) omni: OmniBarMode,
+    pub(crate) active_rail: RailSection,
     pub(crate) sidebar_filter: SidebarFilter,
     pub(crate) inspector_tab: InspectorTab,
     pub(crate) modal: ActiveModal,
     pub(crate) console: BuildConsoleState,
+    pub(crate) sidebar_resize_state: Entity<ResizableState>,
+    pub(crate) console_resize_state: Entity<ResizableState>,
     pub(crate) pkgbuild_view: PackagePkgbuildView,
     pub(crate) cached_releases: BTreeMap<RepoId, ReleaseInfo>,
     pub(crate) rate_limit: Option<RateLimitStatus>,
@@ -112,17 +101,15 @@ impl GhpkgWorkbench {
         } else {
             SidebarFilter::All
         };
-        let selected_repo = startup
-            .initial_package
-            .as_deref()
-            .and_then(|raw| raw.parse::<RepoId>().ok())
-            .filter(|id| packages.iter().any(|p| &p.id == id))
-            .or_else(|| packages.first().map(|p| p.id.clone()));
+        let selected_repo =
+            resolve_initial_selection(&packages, startup.initial_package.as_deref());
 
         let omni_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Filter tracked packages or paste GitHub URL (Ctrl+K)...")
+                .placeholder("Filter tracked packages or paste GitHub URL...")
         });
+        let sidebar_resize_state = cx.new(|_| ResizableState::default());
+        let console_resize_state = cx.new(|_| ResizableState::default());
         let settings_interval_input = cx.new(|cx| InputState::new(window, cx));
         let settings_editor_input = cx.new(|cx| InputState::new(window, cx));
         let settings_terminal_input = cx.new(|cx| InputState::new(window, cx));
@@ -150,10 +137,13 @@ impl GhpkgWorkbench {
             custom_repos,
             selected_repo,
             omni: OmniBarMode::default(),
+            active_rail: RailSection::Packages,
             sidebar_filter,
             inspector_tab: InspectorTab::Overview,
             modal: ActiveModal::None,
             console: BuildConsoleState::default(),
+            sidebar_resize_state,
+            console_resize_state,
             pkgbuild_view: PackagePkgbuildView::default(),
             cached_releases: BTreeMap::new(),
             rate_limit,
@@ -346,6 +336,49 @@ impl GhpkgWorkbench {
         cx.notify();
     }
 
+    pub(crate) fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let next = if self.palette.is_dark {
+            ThemeMode::Light
+        } else {
+            ThemeMode::Dark
+        };
+        self.config.theme = next;
+        if let Err(err) = self.config.save_atomic(&self.paths.config_file()) {
+            self.console.is_open = true;
+            self.console
+                .push_log(format!("ERROR: failed to save theme: {err}"));
+        }
+        self.palette = WorkbenchPalette::resolve(self.config.theme, self.portal_scheme);
+        self.palette.apply_component_theme(Some(window), cx);
+        cx.notify();
+    }
+
+    pub(crate) fn request_close_window(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.should_close_window(cx) {
+            window.remove_window();
+            cx.quit();
+        }
+    }
+
+    pub(crate) fn select_rail_section(
+        &mut self,
+        section: RailSection,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.active_rail = section;
+        match section {
+            RailSection::Packages => {}
+            RailSection::Discover => {
+                self.omni_input.update(cx, |s, cx| s.focus(window, cx));
+            }
+            RailSection::Queue | RailSection::Logs => {
+                self.console.is_open = true;
+            }
+        }
+        cx.notify();
+    }
+
     pub(crate) fn save_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let ActiveModal::Settings(mut draft) = std::mem::take(&mut self.modal) else {
             return;
@@ -470,7 +503,7 @@ impl GhpkgWorkbench {
         .detach();
     }
 
-    fn step_selection(&mut self, delta: isize, cx: &mut Context<'_, Self>) {
+    pub(crate) fn step_selection(&mut self, delta: isize, cx: &mut Context<'_, Self>) {
         let visible = self.filtered_packages();
         if visible.is_empty() {
             return;
@@ -490,6 +523,16 @@ impl GhpkgWorkbench {
             self.select_package(id, cx);
         }
     }
+}
+
+fn resolve_initial_selection(
+    packages: &[TrackedPackage],
+    initial_package: Option<&str>,
+) -> Option<RepoId> {
+    initial_package
+        .and_then(|raw| raw.parse::<RepoId>().ok())
+        .filter(|id| packages.iter().any(|p| &p.id == id))
+        .or_else(|| packages.first().map(|p| p.id.clone()))
 }
 
 fn load_registry_snapshot(
@@ -521,105 +564,5 @@ fn load_registry_snapshot(
 impl Focusable for GhpkgWorkbench {
     fn focus_handle(&self, _cx: &gpui_kit::App) -> FocusHandle {
         self.focus_handle.clone()
-    }
-}
-
-impl Render for GhpkgWorkbench {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let p = self.palette;
-        let popover = render_omni_popover(self, cx);
-        let modal = render_active_modal(self, cx);
-        let root = self.build_root_actions(cx);
-
-        root.relative()
-            .w_full()
-            .h_full()
-            .bg(p.bg_app)
-            .text_color(p.text_primary)
-            .flex()
-            .flex_col()
-            .child(render_titlebar(self, cx))
-            .when_some(popover, gpui_kit::ParentElement::child)
-            .child(
-                div()
-                    .flex_1()
-                    .w_full()
-                    .min_h_0()
-                    .flex()
-                    .overflow_hidden()
-                    .child(render_sidebar(self, cx))
-                    .child(render_inspector(self, cx)),
-            )
-            .child(render_console(self, cx))
-            .when_some(modal, gpui_kit::ParentElement::child)
-    }
-}
-
-impl GhpkgWorkbench {
-    fn build_root_actions(&self, cx: &mut Context<'_, Self>) -> gpui_kit::Stateful<gpui_kit::Div> {
-        div()
-            .id("ghpkg-root")
-            .key_context(WORKBENCH_CONTEXT)
-            .track_focus(&self.focus_handle)
-            .on_action(cx.listener(|this, _: &FocusOmniBar, window, cx| {
-                this.omni_input.update(cx, |s, cx| s.focus(window, cx));
-            }))
-            .on_action(cx.listener(|this, _: &SelectPrevPackage, _, cx| {
-                this.step_selection(-1, cx);
-            }))
-            .on_action(cx.listener(|this, _: &SelectNextPackage, _, cx| {
-                this.step_selection(1, cx);
-            }))
-            .on_action(cx.listener(|this, _: &TabOverview, _, cx| {
-                this.set_inspector_tab(InspectorTab::Overview, cx);
-            }))
-            .on_action(cx.listener(|this, _: &TabPkgbuild, _, cx| {
-                this.set_inspector_tab(InspectorTab::Pkgbuild, cx);
-            }))
-            .on_action(cx.listener(|this, _: &TabReleaseNotes, _, cx| {
-                this.set_inspector_tab(InspectorTab::ReleaseNotes, cx);
-            }))
-            .on_action(cx.listener(|this, _: &CheckUpdates, _, cx| {
-                this.start_update_check(cx);
-            }))
-            .on_action(cx.listener(|this, _: &BuildSelected, _, cx| {
-                if let Some(id) = this.selected_repo.clone() {
-                    this.prepare_build_for(&id, cx);
-                }
-            }))
-            .on_action(cx.listener(|this, _: &UpdateAll, _, cx| {
-                this.start_update_all(cx);
-            }))
-            .on_action(cx.listener(|this, _: &EditPkgbuild, _, _| {
-                if let Some(id) = &this.selected_repo {
-                    let pb = this.paths.pkgbuild_file(id);
-                    launch_editor_on_pkgbuild(
-                        &pb,
-                        this.config.editor.as_deref(),
-                        this.config.terminal.as_deref(),
-                    );
-                }
-            }))
-            .on_action(cx.listener(|this, _: &ToggleConsole, _, cx| {
-                this.console.is_open = !this.console.is_open;
-                cx.notify();
-            }))
-            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
-                this.open_settings(cx);
-            }))
-            .on_action(cx.listener(|this, _: &DismissOverlay, window, cx| {
-                if this.modal.is_open() {
-                    this.modal = ActiveModal::None;
-                    cx.notify();
-                } else if this.omni.is_popover_open() {
-                    this.dismiss_omni(window, cx);
-                }
-            }))
-            .on_action(cx.listener(|this, _: &QuitWindow, window, cx| {
-                if this.should_close_window(cx) {
-                    window.remove_window();
-                    cx.quit();
-                }
-            }))
     }
 }

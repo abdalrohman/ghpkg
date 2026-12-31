@@ -1,19 +1,21 @@
-//! Left sidebar listing tracked GitHub packages, filter pills, and API rate-limit telemetry.
+//! Resizable tracked packages sidebar with filter pills, semantic badges, and API telemetry.
 
-use ghpkg_core::{TrackedPackage, TrackingMode};
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use ghpkg_core::{ChecksumTrust, TrackedPackage, TrackingMode};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::{Sizable as _, StyledExt as _};
 use gpui_kit::{
     Context, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, div, px,
 };
 
+use crate::assets::ui_icon;
 use crate::state::SidebarFilter;
 use crate::theme::WorkbenchPalette;
-use crate::views::format::{format_badge, short_timestamp};
+use crate::views::format::{format_badge, format_icon, short_timestamp};
 use crate::workbench::GhpkgWorkbench;
 
-/// Renders the fixed left sidebar (~292px) with filter pills and package list.
+/// Renders the sidebar content filling its resizable panel slot.
 pub fn render_sidebar(
     wb: &GhpkgWorkbench,
     cx: &mut Context<'_, GhpkgWorkbench>,
@@ -24,13 +26,12 @@ pub fn render_sidebar(
     let footer = render_footer(wb);
 
     div()
-        .w(px(292.0))
+        .w_full()
         .h_full()
         .bg(p.bg_sidebar)
-        .border_r_1()
-        .border_color(p.border)
         .flex()
         .flex_col()
+        .overflow_hidden()
         .child(pills)
         .child(list)
         .child(footer)
@@ -60,9 +61,9 @@ fn render_pills(wb: &GhpkgWorkbench, cx: &mut Context<'_, GhpkgWorkbench>) -> gp
             Button::new(("pill", filter as usize))
                 .small()
                 .with_variant(if active {
-                    gpui_kit::component::button::ButtonVariant::Primary
+                    ButtonVariant::Primary
                 } else {
-                    gpui_kit::component::button::ButtonVariant::Ghost
+                    ButtonVariant::Ghost
                 })
                 .label(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -85,11 +86,12 @@ fn render_package_list(
         .id("sidebar-pkg-list")
         .flex_1()
         .w_full()
+        .min_h_0()
         .overflow_y_scroll()
-        .p(px(6.0))
+        .p(px(8.0))
         .flex()
         .flex_col()
-        .gap(px(3.0));
+        .gap(px(6.0));
 
     if visible.is_empty() {
         return list.child(render_empty_state(p, wb.packages.is_empty()));
@@ -107,7 +109,9 @@ fn render_empty_state(p: &WorkbenchPalette, no_packages: bool) -> gpui_kit::Div 
         .p(px(16.0))
         .flex()
         .flex_col()
-        .gap(px(4.0))
+        .items_center()
+        .gap(px(6.0))
+        .child(ui_icon(IconName::Package, 22.0, p.text_muted))
         .child(
             div()
                 .text_sm()
@@ -122,7 +126,7 @@ fn render_empty_state(p: &WorkbenchPalette, no_packages: bool) -> gpui_kit::Div 
             div()
                 .text_xs()
                 .text_color(p.text_muted)
-                .child("Paste owner/repo or a GitHub URL into the Omni-Bar above (Ctrl+K)."),
+                .child("Paste owner/repo or a GitHub URL in the Omni-Bar (Ctrl+K)."),
         )
 }
 
@@ -134,54 +138,52 @@ fn render_pkg_row(
     is_custom: bool,
     cx: &mut Context<'_, GhpkgWorkbench>,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
-    let dot_color = if pkg.update_available {
-        p.warning
-    } else if is_custom {
-        p.custom
-    } else if pkg.mode == TrackingMode::GitCommit {
-        p.accent_bright
-    } else if pkg.installed_version.is_some() {
-        p.success
-    } else {
-        p.text_muted
-    };
     let repo_id = pkg.id.clone();
     let hover_bg = if selected { p.bg_selected } else { p.bg_hover };
+    let border_col = if selected { p.accent } else { p.border };
+    let row_bg = if selected { p.bg_selected } else { p.bg_card };
 
     div()
         .id(("pkg-row", idx))
+        .relative()
         .w_full()
         .px(px(10.0))
-        .py(px(8.0))
-        .rounded(px(6.0))
+        .py(px(9.0))
+        .rounded(px(8.0))
         .cursor_pointer()
-        .bg(if selected {
-            p.bg_selected
-        } else {
-            gpui_kit::transparent_black()
-        })
+        .bg(row_bg)
         .border_1()
-        .border_color(if selected {
-            p.accent
-        } else {
-            gpui_kit::transparent_black()
-        })
+        .border_color(border_col)
         .hover(move |s| s.bg(hover_bg))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.select_package(repo_id.clone(), cx);
         }))
         .flex()
         .flex_col()
-        .gap(px(3.0))
-        .child(render_pkg_row_top(p, pkg, dot_color))
+        .gap(px(5.0))
+        .child(render_pkg_row_top(p, pkg, is_custom, selected))
         .child(render_pkg_row_bottom(p, pkg))
 }
 
 fn render_pkg_row_top(
     p: &WorkbenchPalette,
     pkg: &TrackedPackage,
-    dot_color: gpui_kit::Hsla,
+    is_custom: bool,
+    selected: bool,
 ) -> gpui_kit::Div {
+    let source_icon = if pkg.mode == TrackingMode::GitCommit {
+        IconName::GitBranch
+    } else {
+        IconName::Package
+    };
+    let icon_color = if selected {
+        p.accent
+    } else if pkg.mode == TrackingMode::GitCommit {
+        p.accent_bright
+    } else {
+        p.text_muted
+    };
+
     div()
         .flex()
         .items_center()
@@ -192,48 +194,123 @@ fn render_pkg_row_top(
                 .flex()
                 .items_center()
                 .gap(px(6.0))
-                .child(div().w(px(7.0)).h(px(7.0)).rounded(px(99.0)).bg(dot_color))
+                .min_w_0()
+                .child(ui_icon(source_icon, 14.0, icon_color))
                 .child(
                     div()
-                        .text_sm()
+                        .text_xs()
+                        .font_semibold()
                         .text_color(p.text_primary)
-                        .child(pkg.repo.clone()),
+                        .truncate()
+                        .child(pkg.id.to_string()),
                 ),
         )
+        .child(render_row_primary_badge(p, pkg, is_custom))
+}
+
+fn render_row_primary_badge(
+    p: &WorkbenchPalette,
+    pkg: &TrackedPackage,
+    is_custom: bool,
+) -> gpui_kit::Div {
+    if pkg.update_available {
+        return div()
+            .flex_shrink_0()
+            .px(px(6.0))
+            .py(px(2.0))
+            .rounded(px(99.0))
+            .bg(p.accent_soft)
+            .flex()
+            .items_center()
+            .gap(px(3.0))
+            .text_xs()
+            .font_medium()
+            .text_color(p.accent_ink)
+            .child(ui_icon(IconName::ArrowUpRight, 11.0, p.accent_ink))
+            .child("Update Ready");
+    }
+    if is_custom {
+        return div()
+            .flex_shrink_0()
+            .px(px(6.0))
+            .py(px(2.0))
+            .rounded(px(99.0))
+            .bg(p.custom_soft)
+            .text_xs()
+            .font_medium()
+            .text_color(p.custom)
+            .child("Custom PKGBUILD");
+    }
+    div()
+        .flex_shrink_0()
+        .text_xs()
+        .text_color(p.text_muted)
         .child(
-            div()
-                .px(px(5.0))
-                .py(px(1.0))
-                .rounded(px(4.0))
-                .bg(p.bg_input)
-                .text_xs()
-                .text_color(p.text_secondary)
-                .child(format_badge(pkg.format)),
+            pkg.installed_version
+                .as_deref()
+                .unwrap_or("untracked")
+                .to_owned(),
         )
 }
 
 fn render_pkg_row_bottom(p: &WorkbenchPalette, pkg: &TrackedPackage) -> gpui_kit::Div {
     let installed = pkg.installed_version.as_deref().unwrap_or("not installed");
     let latest = pkg.latest_version.as_deref().unwrap_or("—");
+    let (left_icon, left_color, left_text) = if pkg.update_available {
+        (
+            IconName::ArrowUpRight,
+            p.accent,
+            format!("{installed} → {latest}"),
+        )
+    } else if matches!(pkg.checksum, ChecksumTrust::Verified { .. }) {
+        (
+            IconName::ShieldCheck,
+            p.success,
+            "SHA-256 verified".to_owned(),
+        )
+    } else if matches!(pkg.checksum, ChecksumTrust::Unverified) && pkg.mode == TrackingMode::Release
+    {
+        (
+            IconName::ShieldAlert,
+            p.warning,
+            "SKIP (unverified)".to_owned(),
+        )
+    } else if pkg.mode == TrackingMode::GitCommit {
+        (IconName::GitBranch, p.accent_bright, "Git".to_owned())
+    } else {
+        (IconName::CircleCheck, p.text_muted, "Up to date".to_owned())
+    };
+
     div()
         .flex()
         .items_center()
         .justify_between()
-        .text_xs()
-        .text_color(p.text_muted)
-        .child(pkg.owner.clone())
+        .gap(px(6.0))
         .child(
             div()
-                .text_color(if pkg.update_available {
-                    p.warning
-                } else {
-                    p.text_muted
-                })
-                .child(if pkg.update_available {
-                    format!("{installed} → {latest}")
-                } else {
-                    installed.to_owned()
-                }),
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .text_xs()
+                .text_color(left_color)
+                .child(ui_icon(left_icon, 12.0, left_color))
+                .child(left_text),
+        )
+        .child(
+            div()
+                .px(px(6.0))
+                .py(px(1.0))
+                .rounded(px(4.0))
+                .bg(p.bg_input)
+                .border_1()
+                .border_color(p.border)
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .text_xs()
+                .text_color(p.text_secondary)
+                .child(ui_icon(format_icon(pkg.format), 11.0, p.text_muted))
+                .child(format_badge(pkg.format)),
         )
 }
 
@@ -249,29 +326,43 @@ fn render_footer(wb: &GhpkgWorkbench) -> gpui_kit::Div {
     div()
         .w_full()
         .px(px(10.0))
-        .py(px(7.0))
+        .py(px(8.0))
         .border_t_1()
         .border_color(p.border)
+        .bg(p.bg_rail)
         .flex()
         .items_center()
         .justify_between()
+        .gap(px(6.0))
         .text_xs()
         .child(
             div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
                 .text_color(p.text_muted)
+                .child(ui_icon(IconName::Clock, 12.0, p.text_muted))
                 .child(format!("Checked: {last_check}")),
         )
         .child(
             div()
-                .px(px(5.0))
-                .py(px(1.0))
-                .rounded(px(4.0))
-                .bg(if rate_low { p.warning_soft } else { p.bg_input })
-                .text_color(if rate_low {
-                    p.warning
+                .px(px(6.0))
+                .py(px(2.0))
+                .rounded(px(99.0))
+                .bg(if rate_low {
+                    p.warning_soft
                 } else {
-                    p.text_secondary
+                    p.success_soft
                 })
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .text_color(if rate_low { p.warning } else { p.success })
+                .child(ui_icon(
+                    IconName::Activity,
+                    11.0,
+                    if rate_low { p.warning } else { p.success },
+                ))
                 .child(rate_text),
         )
 }

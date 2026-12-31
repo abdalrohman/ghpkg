@@ -1,16 +1,19 @@
-//! Single active modal overlay renderer (`ActiveModal`).
+//! Single active modal overlay renderer (`ActiveModal`) with cohesive iconography.
 
 use ghpkg_core::ThemeMode;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::input::Input;
+use gpui_kit::component::{Icon, Sizable as _, StyledExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Context, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, div, px,
 };
 
+use crate::assets::ui_icon;
 use crate::state::ActiveModal;
+use crate::theme::WorkbenchPalette;
 use crate::workbench::GhpkgWorkbench;
 
 /// Renders the currently active modal sheet above the workbench scrim, if any.
@@ -59,13 +62,33 @@ pub fn render_active_modal(
                     .w_full()
                     .max_w(px(620.0))
                     .p(px(20.0))
-                    .rounded(px(10.0))
-                    .bg(p.bg_elevated)
+                    .rounded(px(12.0))
+                    .bg(p.bg_card)
                     .border_1()
-                    .border_color(p.border)
+                    .border_color(p.border_strong)
                     .child(card),
             ),
     )
+}
+
+fn modal_title(
+    p: &WorkbenchPalette,
+    icon: IconName,
+    icon_color: gpui_kit::Hsla,
+    title: String,
+) -> gpui_kit::Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .child(ui_icon(icon, 18.0, icon_color))
+        .child(
+            div()
+                .text_base()
+                .font_semibold()
+                .text_color(p.text_primary)
+                .child(title),
+        )
 }
 
 fn render_confirm_build(
@@ -86,16 +109,17 @@ fn render_confirm_build(
         .flex()
         .flex_col()
         .gap(px(12.0))
-        .child(
-            div()
-                .text_base()
-                .text_color(p.text_primary)
-                .child(format!("Confirm Build — {}", plan.repo_id)),
-        )
+        .child(modal_title(
+            p,
+            IconName::Download,
+            p.accent,
+            format!("Confirm Build — {}", plan.repo_id),
+        ))
         .when(plan.checksum_unverified, |el| {
             el.child(banner(
                 p.warning_soft,
                 p.warning,
+                IconName::ShieldAlert,
                 "Upstream checksum file not found — PKGBUILD uses SKIP verification.",
             ))
         })
@@ -103,6 +127,7 @@ fn render_confirm_build(
             el.child(banner(
                 p.danger_soft,
                 p.danger,
+                IconName::Lock,
                 "pacman db.lck is currently held; install will wait until released.",
             ))
         })
@@ -118,19 +143,28 @@ fn render_confirm_build(
         .child(render_confirm_build_buttons(plan_clone, cx))
 }
 
-fn banner(bg: gpui_kit::Hsla, fg: gpui_kit::Hsla, text: &'static str) -> gpui_kit::Div {
+fn banner(
+    bg: gpui_kit::Hsla,
+    fg: gpui_kit::Hsla,
+    icon: IconName,
+    text: &'static str,
+) -> gpui_kit::Div {
     div()
         .px(px(10.0))
-        .py(px(6.0))
-        .rounded(px(6.0))
+        .py(px(7.0))
+        .rounded(px(8.0))
         .bg(bg)
+        .flex()
+        .items_center()
+        .gap(px(6.0))
         .text_xs()
         .text_color(fg)
+        .child(ui_icon(icon, 14.0, fg))
         .child(text)
 }
 
 fn labeled_text(
-    p: &crate::theme::WorkbenchPalette,
+    p: &WorkbenchPalette,
     label: &'static str,
     value: String,
     label_color: gpui_kit::Hsla,
@@ -163,6 +197,7 @@ fn render_confirm_build_buttons(
         .child(
             Button::new("modal-build-confirm")
                 .primary()
+                .icon(Icon::new(IconName::Download))
                 .label("Proceed with Build")
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.modal = ActiveModal::None;
@@ -185,12 +220,12 @@ fn render_confirm_remove(
         .flex()
         .flex_col()
         .gap(px(12.0))
-        .child(
-            div()
-                .text_base()
-                .text_color(p.text_primary)
-                .child(format!("Remove {repo_id}?")),
-        )
+        .child(modal_title(
+            &p,
+            IconName::Delete,
+            p.danger,
+            format!("Remove {repo_id}?"),
+        ))
         .child(
             div()
                 .text_sm()
@@ -202,9 +237,9 @@ fn render_confirm_remove(
                 Button::new("toggle-uninstall")
                     .small()
                     .with_variant(if also_uninstall {
-                        gpui_kit::component::button::ButtonVariant::Danger
+                        ButtonVariant::Danger
                     } else {
-                        gpui_kit::component::button::ButtonVariant::Secondary
+                        ButtonVariant::Secondary
                     })
                     .label(format!(
                         "{} Also uninstall Arch package ({pkgname})",
@@ -235,6 +270,7 @@ fn render_confirm_remove(
                 .child(
                     Button::new("modal-rm-confirm")
                         .danger()
+                        .icon(Icon::new(IconName::Delete))
                         .label("Remove")
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.modal = ActiveModal::None;
@@ -259,8 +295,10 @@ fn render_custom_diff(
         .max_h(px(300.0))
         .overflow_y_scroll()
         .p(px(10.0))
-        .rounded(px(6.0))
+        .rounded(px(8.0))
         .bg(p.bg_console)
+        .border_1()
+        .border_color(p.border)
         .flex()
         .flex_col()
         .gap(px(1.0));
@@ -271,7 +309,7 @@ fn render_custom_diff(
         } else if line.starts_with('-') && !line.starts_with("---") {
             (p.diff_del_bg, p.danger)
         } else {
-            (gpui_kit::transparent_black(), p.text_secondary)
+            (gpui_kit::transparent_black(), p.text_console)
         };
         diff_box = diff_box.child(div().bg(bg).text_xs().text_color(fg).child(line.to_owned()));
     }
@@ -280,12 +318,12 @@ fn render_custom_diff(
         .flex()
         .flex_col()
         .gap(px(12.0))
-        .child(
-            div()
-                .text_base()
-                .text_color(p.text_primary)
-                .child(format!("Custom PKGBUILD Protected — {repo_id}")),
-        )
+        .child(modal_title(
+            &p,
+            IconName::ShieldAlert,
+            p.custom,
+            format!("Custom PKGBUILD Protected — {repo_id}"),
+        ))
         .child(
             div()
                 .text_xs()
@@ -329,12 +367,12 @@ fn render_settings(
         .flex()
         .flex_col()
         .gap(px(12.0))
-        .child(
-            div()
-                .text_base()
-                .text_color(p.text_primary)
-                .child("Settings"),
-        )
+        .child(modal_title(
+            p,
+            IconName::Settings,
+            p.accent,
+            "Settings".to_owned(),
+        ))
         .child(render_theme_selector(p, draft.theme, cx))
         .child(
             div()
@@ -382,25 +420,26 @@ fn render_settings(
 }
 
 fn render_theme_selector(
-    p: &crate::theme::WorkbenchPalette,
+    p: &WorkbenchPalette,
     current: ThemeMode,
     cx: &mut Context<'_, GhpkgWorkbench>,
 ) -> gpui_kit::Div {
     let row = div().flex().gap(px(6.0)).children(
         [
-            (ThemeMode::System, "System"),
-            (ThemeMode::Dark, "Dark"),
-            (ThemeMode::Light, "Light"),
+            (ThemeMode::System, IconName::LayoutDashboard, "System"),
+            (ThemeMode::Dark, IconName::Moon, "Dark"),
+            (ThemeMode::Light, IconName::Sun, "Light"),
         ]
         .into_iter()
         .enumerate()
-        .map(|(idx, (mode, label))| {
+        .map(|(idx, (mode, icon, label))| {
             Button::new(("theme-btn", idx))
                 .small()
+                .icon(Icon::new(icon))
                 .with_variant(if current == mode {
-                    gpui_kit::component::button::ButtonVariant::Primary
+                    ButtonVariant::Primary
                 } else {
-                    gpui_kit::component::button::ButtonVariant::Secondary
+                    ButtonVariant::Secondary
                 })
                 .label(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -420,7 +459,7 @@ fn render_theme_selector(
 }
 
 fn input_field(
-    p: &crate::theme::WorkbenchPalette,
+    p: &WorkbenchPalette,
     label: &'static str,
     state: &gpui_kit::Entity<gpui_kit::component::input::InputState>,
 ) -> gpui_kit::Div {
@@ -449,6 +488,7 @@ fn render_settings_actions(cx: &mut Context<'_, GhpkgWorkbench>) -> gpui_kit::Di
         .child(
             Button::new("settings-save")
                 .primary()
+                .icon(Icon::new(IconName::Check))
                 .label("Save Settings")
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.save_settings(window, cx);
@@ -466,9 +506,9 @@ fn render_toggle_btn(
     Button::new(id)
         .small()
         .with_variant(if enabled {
-            gpui_kit::component::button::ButtonVariant::Primary
+            ButtonVariant::Primary
         } else {
-            gpui_kit::component::button::ButtonVariant::Secondary
+            ButtonVariant::Secondary
         })
         .label(format!("{} {label}", if enabled { "[x]" } else { "[ ]" }))
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -488,12 +528,12 @@ fn render_confirm_close(
         .flex()
         .flex_col()
         .gap(px(12.0))
-        .child(
-            div()
-                .text_base()
-                .text_color(p.text_primary)
-                .child("Build Job in Progress"),
-        )
+        .child(modal_title(
+            &p,
+            IconName::TriangleAlert,
+            p.warning,
+            "Build Job in Progress".to_owned(),
+        ))
         .child(
             div()
                 .text_sm()

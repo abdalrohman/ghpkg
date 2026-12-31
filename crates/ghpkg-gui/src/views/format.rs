@@ -5,6 +5,27 @@ use std::process::{Command, Stdio};
 
 use ghpkg_core::terminal::{detect_editor, detect_terminal, launch_in_terminal};
 use ghpkg_core::{BuildPhase, CandidateFormat, ChecksumTrust, RepoId, TrackingMode};
+use gpui_kit::assets::IconName;
+
+/// Lucide icon associated with a detected [`CandidateFormat`].
+pub fn format_icon(format: CandidateFormat) -> IconName {
+    match format {
+        CandidateFormat::ArchPkg => IconName::Archive,
+        CandidateFormat::BinArchive | CandidateFormat::RawBinary => IconName::Box,
+        CandidateFormat::AppImage => IconName::Zap,
+        CandidateFormat::Deb | CandidateFormat::Rpm => IconName::FileArchive,
+        CandidateFormat::SourceCargo
+        | CandidateFormat::SourceGo
+        | CandidateFormat::SourceZig
+        | CandidateFormat::SourcePython
+        | CandidateFormat::SourceNode => IconName::Code,
+        CandidateFormat::SourceMeson
+        | CandidateFormat::SourceCmake
+        | CandidateFormat::SourceAutotools
+        | CandidateFormat::SourceMake => IconName::Wrench,
+        _ => IconName::FileCode,
+    }
+}
 
 /// Short display badge for a detected [`CandidateFormat`].
 pub fn format_badge(format: CandidateFormat) -> &'static str {
@@ -43,6 +64,19 @@ pub fn checksum_label(trust: &ChecksumTrust) -> &'static str {
         ChecksumTrust::Verified { .. } => "SHA-256 verified",
         ChecksumTrust::Unverified => "SKIP (unverified)",
         _ => "Unknown",
+    }
+}
+
+/// Returns a compact `prefix...suffix` preview for verified SHA-256 digests.
+pub fn short_checksum_digest(trust: &ChecksumTrust) -> Option<String> {
+    match trust {
+        ChecksumTrust::Verified { sha256, .. } if sha256.len() > 12 => {
+            let head = &sha256[..6];
+            let tail = &sha256[sha256.len() - 4..];
+            Some(format!("{head}...{tail}"))
+        }
+        ChecksumTrust::Verified { sha256, .. } => Some(sha256.clone()),
+        _ => None,
     }
 }
 
