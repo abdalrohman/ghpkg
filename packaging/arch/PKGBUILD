@@ -1,6 +1,6 @@
 # Maintainer: M.Abdulrahman Alnaseer <https://github.com/abdalrohman>
 pkgname=ghpkg
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Install, track, and update GitHub apps natively on Arch Linux'
 arch=('x86_64')

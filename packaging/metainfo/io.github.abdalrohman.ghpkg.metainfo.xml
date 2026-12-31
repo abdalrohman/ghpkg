@@ -35,6 +35,11 @@
   <url type="vcs-browser">https://github.com/abdalrohman/ghpkg</url>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.2.1" date="2026-12-31">
+      <description>
+        <p>Fix pacman -Rs uninstall channel deadlock, sync installed package state immediately after GUI builds, default the Remove modal to uninstall when a package is installed, and stream uninstall logs to the Build Console.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-31">
       <description>
         <p>Redesign ghpkg-gui with a frameless client-decorated window, custom window controls, Mission Control Bento v2 dual-theme Light and Dark palettes, unified Lucide iconography, left icon navigation rail, and resizable sidebar and Build Console panels.</p>
