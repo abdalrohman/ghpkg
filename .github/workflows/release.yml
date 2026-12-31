@@ -48,30 +48,6 @@ jobs:
           VER="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
           echo "VER=$VER" >> "$GITHUB_ENV"
           mkdir -p dist
-          cargo build --locked --release --workspace
-          STAGE="dist/ghpkg-${VER}-x86_64"
-          APP_ID="io.github.abdalrohman.ghpkg"
-          install -Dm755 target/release/ghpkg "${STAGE}/usr/bin/ghpkg"
-          install -Dm755 target/release/ghpkg-gui "${STAGE}/usr/bin/ghpkg-gui"
-          install -Dm755 target/release/ghpkg-pacman-helper "${STAGE}/usr/lib/ghpkg/ghpkg-pacman-helper"
-          install -Dm644 "packaging/desktop/${APP_ID}.desktop" "${STAGE}/usr/share/applications/${APP_ID}.desktop"
-          install -Dm644 "packaging/dbus/${APP_ID}.service" "${STAGE}/usr/share/dbus-1/services/${APP_ID}.service"
-          install -Dm644 "packaging/metainfo/${APP_ID}.metainfo.xml" "${STAGE}/usr/share/metainfo/${APP_ID}.metainfo.xml"
-          install -Dm644 "packaging/polkit/${APP_ID}.policy" "${STAGE}/usr/share/polkit-1/actions/${APP_ID}.policy"
-          install -Dm644 packaging/systemd/ghpkg-tray.service "${STAGE}/usr/lib/systemd/user/ghpkg-tray.service"
-          install -Dm644 packaging/systemd/ghpkg-check.service "${STAGE}/usr/lib/systemd/user/ghpkg-check.service"
-          install -Dm644 packaging/systemd/ghpkg-check.timer "${STAGE}/usr/lib/systemd/user/ghpkg-check.timer"
-          install -Dm644 "packaging/icons/hicolor/scalable/apps/${APP_ID}.svg" "${STAGE}/usr/share/icons/hicolor/scalable/apps/${APP_ID}.svg"
-          install -Dm644 "packaging/icons/hicolor/scalable/apps/${APP_ID}-symbolic.svg" "${STAGE}/usr/share/icons/hicolor/scalable/apps/${APP_ID}-symbolic.svg"
-          for sz in 32 48 64 128 256; do
-            install -Dm644 "packaging/icons/hicolor/${sz}x${sz}/apps/${APP_ID}.png" "${STAGE}/usr/share/icons/hicolor/${sz}x${sz}/apps/${APP_ID}.png"
-          done
-          install -Dm644 /dev/stdin "${STAGE}/usr/share/bash-completion/completions/ghpkg" < <(target/release/ghpkg completions bash)
-          install -Dm644 /dev/stdin "${STAGE}/usr/share/zsh/site-functions/_ghpkg" < <(target/release/ghpkg completions zsh)
-          install -Dm644 /dev/stdin "${STAGE}/usr/share/fish/vendor_completions.d/ghpkg.fish" < <(target/release/ghpkg completions fish)
-          install -Dm644 /dev/stdin "${STAGE}/usr/share/man/man1/ghpkg.1.gz" < <(target/release/ghpkg manpage | gzip -9n)
-          install -Dm644 LICENSE "${STAGE}/usr/share/licenses/ghpkg/LICENSE"
-          tar -C dist -czf "dist/ghpkg-${VER}-x86_64.tar.gz" "ghpkg-${VER}-x86_64"
           useradd -m builder
           chown -R builder:builder /opt/cargo
           cp -r packaging/arch /home/builder/arch
@@ -79,10 +55,14 @@ jobs:
           tar -czf "/home/builder/arch/ghpkg-${VER}.tar.gz" --exclude=target --exclude=.git --transform "s,^,ghpkg-${VER}/," .
           chown -R builder:builder /home/builder/arch
           su - builder -c "export PATH=/opt/cargo/bin:\$PATH RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo; cd /home/builder/arch && makepkg --noconfirm --nodeps"
-          cp /home/builder/arch/ghpkg-*.pkg.tar.zst dist/
+          cp /home/builder/arch/ghpkg-"${VER}"-*.pkg.tar.zst dist/
+          mkdir -p "/tmp/stage/ghpkg-${VER}-x86_64"
+          cp -a /home/builder/arch/pkg/ghpkg/usr "/tmp/stage/ghpkg-${VER}-x86_64/"
+          tar -C /tmp/stage -czf "dist/ghpkg-${VER}-x86_64.tar.gz" "ghpkg-${VER}-x86_64"
           namcap packaging/arch/PKGBUILD || true
           namcap dist/ghpkg-*.pkg.tar.zst || true
-          (cd dist && sha256sum ghpkg-* > SHA256SUMS)
+          (cd dist && sha256sum ghpkg-*.pkg.tar.zst ghpkg-*.tar.gz > SHA256SUMS)
+          cat dist/SHA256SUMS
       - name: Upload release assets
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

@@ -10,6 +10,8 @@ depends=(
   'fontconfig'
   'gcc-libs'
   'glibc'
+  'hicolor-icon-theme'
+  'libxcb'
   'libxkbcommon'
   'libxkbcommon-x11'
   'openssl'
